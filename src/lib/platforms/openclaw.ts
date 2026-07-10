@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { Platform } from './types.js';
-import { getSkillsSource, hasCommand } from './utils.js';
+import { getSkillsSource, hasCommand, linkDirSync } from './utils.js';
 
 const SKILLS_TARGET = path.join(os.homedir(), '.openclaw', 'skills', 'oh-my-mermaid');
 
@@ -30,8 +30,8 @@ export const openclaw: Platform = {
     if (fs.existsSync(SKILLS_TARGET)) {
       fs.rmSync(SKILLS_TARGET, { recursive: true });
     }
-    fs.symlinkSync(source, SKILLS_TARGET, 'dir');
-    process.stderr.write(`  Symlinked skills → ${SKILLS_TARGET}\n`);
+    linkDirSync(source, SKILLS_TARGET);
+    process.stderr.write(`  Linked skills → ${SKILLS_TARGET}\n`);
   },
 
   teardown(): void {

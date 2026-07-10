@@ -62,6 +62,14 @@ export function hasCommand(bin: string): boolean {
 }
 
 /**
+ * Link a directory without requiring Windows developer mode or elevation.
+ * Directory junctions are the Windows equivalent used for local skill installs.
+ */
+export function linkDirSync(source: string, target: string): void {
+  fs.symlinkSync(source, target, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
+/**
  * Read the current package version from plugin.json or package.json.
  * Works from both dist/ (production) and src/lib/platforms/ (dev).
  */

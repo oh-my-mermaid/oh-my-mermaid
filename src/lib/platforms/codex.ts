@@ -2,16 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { Platform } from './types.js';
-import { getSkillsSource, hasCommand } from './utils.js';
+import { getSkillsSource, hasCommand, linkDirSync } from './utils.js';
 
 const SKILLS_TARGET = path.join(os.homedir(), '.agents', 'skills', 'oh-my-mermaid');
+const CODEX_HOME = process.env.CODEX_HOME
+  ? path.resolve(process.env.CODEX_HOME)
+  : path.join(os.homedir(), '.codex');
 
 export const codex: Platform = {
   name: 'Codex',
   id: 'codex',
 
   detect(): boolean {
-    return hasCommand('codex');
+    return hasCommand('codex') || fs.existsSync(CODEX_HOME);
   },
 
   isSetup(): boolean {
@@ -30,8 +33,8 @@ export const codex: Platform = {
     if (fs.existsSync(SKILLS_TARGET)) {
       fs.rmSync(SKILLS_TARGET, { recursive: true });
     }
-    fs.symlinkSync(source, SKILLS_TARGET, 'dir');
-    process.stderr.write(`  Symlinked skills → ${SKILLS_TARGET}\n`);
+    linkDirSync(source, SKILLS_TARGET);
+    process.stderr.write(`  Linked skills → ${SKILLS_TARGET}\n`);
   },
 
   teardown(): void {
