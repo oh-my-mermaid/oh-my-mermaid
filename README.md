@@ -48,6 +48,22 @@ omm view
 <td width="50%"><img src="./docs/demo.gif" alt="omm scan demo"/></td>
 </tr></table>
 
+## Usage Guide
+
+Integrating `oh-my-mermaid` into your project is designed to be frictionless and part of your daily AI coding workflow.
+
+### 1. Initial Scan
+Whenever you start working on a project, ask your AI assistant to run `/omm-scan`. The agent will analyze your codebase and generate a `.omm/` directory containing the architecture diagrams and descriptions.
+
+### 2. Version Control
+Commit the `.omm/` directory to your repository (e.g., via Git). This allows your entire team—and their respective AI assistants—to share a unified understanding of the architecture.
+
+### 3. Keep it Updated
+As you add new features or refactor code, periodically ask your AI to `/omm-scan` again to update the architecture. This ensures your documentation never drifts from reality.
+
+### 4. Explore
+Whenever you need to understand a subsystem or onboard a new team member, run `omm view` in your terminal to explore the architecture interactively.
+
 ## How It Works
 
 Your AI analyzes the codebase and generates **perspectives** — different lenses on your architecture (structure, data flow, integrations...). Each perspective contains a Mermaid diagram and documentation fields.
