@@ -1,6 +1,7 @@
 name: Release to npm
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: [package.json]
@@ -22,8 +23,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          registry-url: https://registry.npmjs.org
+          node-version: 22
+
+      - name: Ensure npm supports OIDC Trusted Publishing
+        run: npm install -g npm@latest
 
       - name: Check if version changed
         id: version
@@ -97,8 +100,6 @@ jobs:
       - name: Publish to npm
         if: steps.release_gate.outputs.should_release == 'true' && steps.release_state.outputs.npm_published != 'true'
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create git tag
         if: steps.release_gate.outputs.should_release == 'true' && steps.release_state.outputs.tag_exists != 'true'
