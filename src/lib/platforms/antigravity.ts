@@ -2,13 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { Platform } from './types.js';
-import { getSkillsSource, getAgentsSource, getPackageVersion, hasCommand } from './utils.js';
+import { getSkillsSource, getAgentsSource, getPackageVersion, hasCommand, removePathSync } from './utils.js';
 
-const PLUGIN_DIR = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'oh-my-mermaid');
 const PLUGIN_FILE = 'plugin.json';
 
+function getPluginDir(): string {
+  return path.join(os.homedir(), '.gemini', 'config', 'plugins', 'oh-my-mermaid');
+}
+
+function getLegacySkillsTarget(): string {
+  return path.join(os.homedir(), '.gemini', 'antigravity', 'skills', 'oh-my-mermaid');
+}
+
 function getInstalledVersion(): string | null {
-  const manifestPath = path.join(PLUGIN_DIR, PLUGIN_FILE);
+  const manifestPath = path.join(getPluginDir(), PLUGIN_FILE);
   if (!fs.existsSync(manifestPath)) return null;
 
   try {
@@ -24,7 +31,11 @@ export const antigravity: Platform = {
   id: 'antigravity',
 
   detect(): boolean {
-    return hasCommand('antigravity');
+    return (
+      hasCommand('antigravity') ||
+      hasCommand('agy') ||
+      fs.existsSync(path.join(os.homedir(), '.gemini', 'antigravity'))
+    );
   },
 
   isSetup(): boolean {
@@ -42,17 +53,22 @@ export const antigravity: Platform = {
       return;
     }
 
-    fs.mkdirSync(PLUGIN_DIR, { recursive: true });
+    const pluginDir = getPluginDir();
+    fs.mkdirSync(pluginDir, { recursive: true });
 
     // Copy skills/
-    const skillsDest = path.join(PLUGIN_DIR, 'skills');
-    if (fs.existsSync(skillsDest)) {
-      fs.rmSync(skillsDest, { recursive: true });
-    }
+    const skillsDest = path.join(pluginDir, 'skills');
+    removePathSync(skillsDest);
     fs.cpSync(skillsSource, skillsDest, { recursive: true });
 
     // Copy agents/ if available
     const agentsSource = getAgentsSource();
+    if (agentsSource) {
+      const agentsDest = path.join(pluginDir, 'agents');
+      removePathSync(agentsDest);
+      fs.cpSync(agentsSource, agentsDest, { recursive: true });
+    }
+
     const manifest: Record<string, unknown> = {
       name: 'oh-my-mermaid',
       displayName: 'oh-my-mermaid',
@@ -60,24 +76,19 @@ export const antigravity: Platform = {
       version: getPackageVersion() || '0.0.0',
     };
 
-    if (agentsSource) {
-      const agentsDest = path.join(PLUGIN_DIR, 'agents');
-      if (fs.existsSync(agentsDest)) {
-        fs.rmSync(agentsDest, { recursive: true });
-      }
-      fs.cpSync(agentsSource, agentsDest, { recursive: true });
-    }
-
     fs.writeFileSync(
-      path.join(PLUGIN_DIR, PLUGIN_FILE),
+      path.join(pluginDir, PLUGIN_FILE),
       JSON.stringify(manifest, null, 2) + '\n',
     );
-    process.stderr.write(`  Created plugin in ${PLUGIN_DIR}\n`);
+
+    // Clean up legacy symlink if migrating from older versions
+    removePathSync(getLegacySkillsTarget());
+
+    process.stderr.write(`  Created plugin in ${pluginDir}\n`);
   },
 
   teardown(): void {
-    if (fs.existsSync(PLUGIN_DIR)) {
-      fs.rmSync(PLUGIN_DIR, { recursive: true });
-    }
+    removePathSync(getPluginDir());
+    removePathSync(getLegacySkillsTarget());
   },
 };

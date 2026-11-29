@@ -2,20 +2,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { Platform } from './types.js';
-import { getSkillsSource, hasCommand } from './utils.js';
+import { getSkillsSource, hasCommand, linkDirSync, removePathSync } from './utils.js';
 
-const SKILLS_TARGET = path.join(os.homedir(), '.openclaw', 'skills', 'oh-my-mermaid');
+function getOpenClawHome(): string {
+  return path.join(os.homedir(), '.openclaw');
+}
+
+function getSkillsTarget(): string {
+  return path.join(getOpenClawHome(), 'skills', 'oh-my-mermaid');
+}
 
 export const openclaw: Platform = {
   name: 'OpenClaw',
   id: 'openclaw',
 
   detect(): boolean {
-    return hasCommand('openclaw');
+    return hasCommand('openclaw') || fs.existsSync(getOpenClawHome());
   },
 
   isSetup(): boolean {
-    return fs.existsSync(SKILLS_TARGET);
+    return fs.existsSync(getSkillsTarget());
   },
 
   async setup(): Promise<void> {
@@ -25,18 +31,14 @@ export const openclaw: Platform = {
       return;
     }
 
-    fs.mkdirSync(path.dirname(SKILLS_TARGET), { recursive: true });
-
-    if (fs.existsSync(SKILLS_TARGET)) {
-      fs.rmSync(SKILLS_TARGET, { recursive: true });
-    }
-    fs.symlinkSync(source, SKILLS_TARGET, 'dir');
-    process.stderr.write(`  Symlinked skills → ${SKILLS_TARGET}\n`);
+    const target = getSkillsTarget();
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    removePathSync(target);
+    linkDirSync(source, target);
+    process.stderr.write(`  Linked skills → ${target}\n`);
   },
 
   teardown(): void {
-    if (fs.existsSync(SKILLS_TARGET)) {
-      fs.rmSync(SKILLS_TARGET, { recursive: true });
-    }
+    removePathSync(getSkillsTarget());
   },
 };

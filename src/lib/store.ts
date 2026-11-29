@@ -55,10 +55,44 @@ export function initOmm(cwd?: string): void {
   }
 }
 
+// --- Safe path resolution ---
+
+/**
+ * Resolve an element path strictly within `.omm/`.
+ * Rejects empty segments, absolute paths, null bytes, and `..` traversal.
+ */
+export function resolveOmmPath(relativeSegments: string[], cwd?: string): string {
+  const baseDir = path.resolve(getOmmDir(cwd));
+  const cleaned: string[] = [];
+
+  for (const raw of relativeSegments) {
+    if (typeof raw !== 'string' || raw.includes('\0')) {
+      throw new Error(`Unsafe element path: ${relativeSegments.join('/')}`);
+    }
+    for (const part of raw.replace(/\\/g, '/').split('/')) {
+      if (!part || part === '.' || part === '..') {
+        throw new Error(`Unsafe element path: ${relativeSegments.join('/')}`);
+      }
+      cleaned.push(part);
+    }
+  }
+
+  if (cleaned.length === 0) {
+    throw new Error('Element path cannot be empty');
+  }
+
+  const resolved = path.resolve(baseDir, ...cleaned);
+  const rootPrefix = baseDir + path.sep;
+  if (!resolved.startsWith(rootPrefix)) {
+    throw new Error(`Unsafe element path: ${relativeSegments.join('/')}`);
+  }
+  return resolved;
+}
+
 // --- Class operations ---
 
 function classDir(className: string, cwd?: string): string {
-  return path.join(getOmmDir(cwd), className);
+  return resolveOmmPath([className], cwd);
 }
 
 function ensureClassDir(className: string, cwd?: string): string {
@@ -86,7 +120,7 @@ export function listClasses(cwd?: string): string[] {
 
 /** Resolve filesystem path for a nested element: .omm/<perspective>/<child>/<grandchild> */
 export function nodeDir(perspective: string, nodePath: string[], cwd?: string): string {
-  return path.join(classDir(perspective, cwd), ...nodePath);
+  return resolveOmmPath([perspective, ...nodePath], cwd);
 }
 
 function ensureNodeDir(perspective: string, nodePath: string[], cwd?: string): string {
@@ -202,7 +236,12 @@ export function readNodeMeta(perspective: string, nodePath: string[], cwd?: stri
     : nodeDir(perspective, nodePath, cwd);
   const filePath = path.join(dir, META_FILE);
   if (!fs.existsSync(filePath)) return null;
-  return YAML.parse(fs.readFileSync(filePath, 'utf-8')) as ClassMeta;
+  try {
+    const parsed = YAML.parse(fs.readFileSync(filePath, 'utf-8'));
+    return parsed && typeof parsed === 'object' ? (parsed as ClassMeta) : null;
+  } catch {
+    return null;
+  }
 }
 
 function writeNodeMeta(perspective: string, nodePath: string[], meta: ClassMeta, cwd?: string): void {
@@ -237,6 +276,20 @@ export function deleteClass(className: string, cwd?: string): boolean {
   const dir = classDir(className, cwd);
   if (!fs.existsSync(dir)) return false;
   fs.rmSync(dir, { recursive: true });
+
+  // If deleting a nested element, prune it from its parent's meta.children
+  const parts = className.replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.length > 1) {
+    const perspective = parts[0];
+    const parentNodePath = parts.slice(1, -1);
+    const childName = parts[parts.length - 1];
+    const parentMeta = readNodeMeta(perspective, parentNodePath, cwd);
+    if (parentMeta?.children?.includes(childName)) {
+      parentMeta.children = parentMeta.children.filter(c => c !== childName);
+      writeNodeMeta(perspective, parentNodePath, parentMeta, cwd);
+    }
+  }
+
   return true;
 }
 
@@ -278,8 +331,13 @@ export function writeField(className: string, field: Field, content: string, cwd
 export function readMeta(className: string, cwd?: string): ClassMeta | null {
   const filePath = path.join(classDir(className, cwd), META_FILE);
   if (!fs.existsSync(filePath)) return null;
-  const raw = fs.readFileSync(filePath, 'utf-8');
-  return YAML.parse(raw) as ClassMeta;
+  try {
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const parsed = YAML.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as ClassMeta) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function writeMeta(className: string, meta: ClassMeta, cwd?: string): void {

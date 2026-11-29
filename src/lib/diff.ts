@@ -5,9 +5,29 @@ interface MermaidElement {
   edges: Set<string>;
 }
 
+const NODE_ID = String.raw`([A-Za-z0-9_@.-]+)`;
+const OPT_NODE_SHAPE = String.raw`(?:\s*(?:\[\["[^"]*"\]\]|\[\("[^"]*"\)\]|\(\["[^"]*"\]\)|\(\("[^"]*"\)\)|\{\{"[^"]*"\}\}|\["[^"]*"\]|\("[^"]*"\)|\{"[^"]*"\}|>"[^"]*"\]|\[\[[^\]]*\]\]|\[\([^)]*\)\]|\(\[[^\]]*\]\)|\(\([^)]*\)\)|\{\{[^}]*\}\}|\[[^\]]*\]|\([^)]*\)|\{[^}]*\}|>[^\]]*\]))?`;
+
+// Match piped/bare arrow: A --> B, A -->|label| B, A -->|"label"| B, A -.->|label| B, A ==> B
+const PIPED_EDGE_RE = new RegExp(
+  `^${NODE_ID}${OPT_NODE_SHAPE}\\s*(-->|--o|--x|---|-.->|==>|~~>)(?:\\|[^|]*\\|)?\\s*${NODE_ID}${OPT_NODE_SHAPE}(?:\\s*;)?$`,
+);
+
+// Match inline-labeled arrow: A -- text --> B, A -. text .-> B, A == text ==> B
+const INLINE_LABEL_EDGE_RE = new RegExp(
+  `^${NODE_ID}${OPT_NODE_SHAPE}\\s*(--\\s+[^\\n]+?\\s+-->|-\\.\\s+[^\\n]+?\\s+\\.->|==\\s+[^\\n]+?\\s+==>)\\s*${NODE_ID}${OPT_NODE_SHAPE}(?:\\s*;)?$`,
+);
+
+function normalizeArrow(rawArrow: string): string {
+  if (rawArrow.startsWith('-.') && rawArrow.endsWith('.->')) return '-.->';
+  if (rawArrow.startsWith('==') && rawArrow.endsWith('==>')) return '==>';
+  if (rawArrow.startsWith('--') && rawArrow.endsWith('-->')) return '-->';
+  return rawArrow;
+}
+
 /**
  * Lightweight mermaid parser — extracts node IDs and edges from mermaid text.
- * Handles: graph/flowchart LR/TD/TB, subgraph, and common arrow syntaxes.
+ * Handles: graph/flowchart LR/TD/TB, subgraph, labeled/unlabeled arrows, and node shapes.
  */
 export function parseMermaid(text: string): MermaidElement {
   const nodes = new Set<string>();
@@ -21,11 +41,10 @@ export function parseMermaid(text: string): MermaidElement {
     if (/^(classDef|class |click |style |linkStyle|subgraph|end$)/i.test(line)) continue;
     if (/^%%\{/.test(line)) continue;
 
-    // Match edges: A --> B, A -->|label| B, A -- text --> B, etc.
-    const edgePattern = /^(\S+?)(?:\[.*?\]|(?:\(.*?\))|\{.*?\}|>.*?])?(\s*)(-->|--o|--x|---|-.->|==>|~~>|--\|.*?\|)(\s*)(\S+?)(?:\[.*?\]|(?:\(.*?\))|\{.*?\}|>.*?])?$/;
-    const edgeMatch = line.match(edgePattern);
-    if (edgeMatch) {
-      const [, src, , arrow, , dst] = edgeMatch;
+    // 1. Standard/piped-label edge: A[Foo] -->|label| B[Bar]
+    const pipedMatch = line.match(PIPED_EDGE_RE);
+    if (pipedMatch) {
+      const [, src, arrow, dst] = pipedMatch;
       const srcId = src.replace(/["']/g, '');
       const dstId = dst.replace(/["']/g, '');
       nodes.add(srcId);
@@ -34,11 +53,25 @@ export function parseMermaid(text: string): MermaidElement {
       continue;
     }
 
-    // Broader edge match for complex syntax: A[Label] --> B[Label]
-    const broadEdge = /^([^\s[\]({]+).*?(-->|--o|--x|---|-.->|==>|~~>).*?([^\s[\]({]+)/;
-    const broadMatch = line.match(broadEdge);
-    if (broadMatch) {
-      const [, src, arrow, dst] = broadMatch;
+    // 2. Inline-labeled edge: A -- calls --> B, A -. async .-> B, A == sync ==> B
+    const inlineMatch = line.match(INLINE_LABEL_EDGE_RE);
+    if (inlineMatch) {
+      const [, src, rawArrow, dst] = inlineMatch;
+      const srcId = src.replace(/["']/g, '');
+      const dstId = dst.replace(/["']/g, '');
+      const arrow = normalizeArrow(rawArrow);
+      nodes.add(srcId);
+      nodes.add(dstId);
+      edges.add(`${srcId} ${arrow} ${dstId}`);
+      continue;
+    }
+
+    // 3. Fallback for chained or complex lines: split around arrow + optional |label|
+    const fallbackMatch = line.match(
+      /^([^\s[\]({]+).*?(-->|--o|--x|---|-.->|==>|~~>)(?:\|[^|]*\|)?\s+([^\s[\]({|;]+)/,
+    );
+    if (fallbackMatch) {
+      const [, src, arrow, dst] = fallbackMatch;
       const srcId = src.replace(/["']/g, '');
       const dstId = dst.replace(/["']/g, '');
       nodes.add(srcId);
@@ -47,7 +80,7 @@ export function parseMermaid(text: string): MermaidElement {
       continue;
     }
 
-    // Standalone node: A[Label] or A((Label)) or A{Label}
+    // 4. Standalone node: A[Label] or A((Label)) or A{Label}
     const nodeMatch = line.match(/^([^\s[\]({]+)[\[({]/);
     if (nodeMatch) {
       nodes.add(nodeMatch[1].replace(/["']/g, ''));

@@ -18,7 +18,12 @@ const CONFIG_FILE = 'config.yaml';
 function readConfig(cwd?: string): OmmConfig {
   const filePath = path.join(getOmmDir(cwd), CONFIG_FILE);
   if (!fs.existsSync(filePath)) return { version: '0.1.0' };
-  return YAML.parse(fs.readFileSync(filePath, 'utf-8')) as OmmConfig;
+  try {
+    const parsed = YAML.parse(fs.readFileSync(filePath, 'utf-8'));
+    return parsed && typeof parsed === 'object' ? (parsed as OmmConfig) : { version: '0.1.0' };
+  } catch {
+    return { version: '0.1.0' };
+  }
 }
 
 function writeConfig(config: OmmConfig, cwd?: string): void {

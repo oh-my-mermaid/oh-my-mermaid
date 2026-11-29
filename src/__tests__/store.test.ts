@@ -2,7 +2,17 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { ensureOmmForWrite, ensureOmmForRead, writeField, initOmm } from '../lib/store.js';
+import {
+  ensureOmmForWrite,
+  ensureOmmForRead,
+  writeField,
+  writeNodeField,
+  deleteClass,
+  readMeta,
+  readNodeMeta,
+  resolveOmmPath,
+  initOmm,
+} from '../lib/store.js';
 
 let tmpDir: string;
 
@@ -64,5 +74,31 @@ describe('writeField with lazy-init', () => {
     writeField('existing-class', 'constraint', 'no direct DB access', tmpDir);
     const content = fs.readFileSync(path.join(tmpDir, '.omm', 'existing-class', 'constraint.md'), 'utf-8');
     expect(content).toBe('no direct DB access');
+  });
+});
+
+describe('store safety and nested cleanup', () => {
+  it('rejects path traversal and empty segments in resolveOmmPath', () => {
+    expect(() => resolveOmmPath(['../outside'], tmpDir)).toThrow(/Unsafe element path/);
+    expect(() => resolveOmmPath(['a/../../outside'], tmpDir)).toThrow(/Unsafe element path/);
+    expect(() => resolveOmmPath([''], tmpDir)).toThrow(/Unsafe element path/);
+    expect(() => resolveOmmPath(['foo\0bar'], tmpDir)).toThrow(/Unsafe element path/);
+  });
+
+  it('prunes parent meta.children when deleting a nested element', () => {
+    writeField('arch', 'description', 'root', tmpDir);
+    writeNodeField('arch', ['child-a'], 'description', 'A', tmpDir);
+    writeNodeField('arch', ['child-b'], 'description', 'B', tmpDir);
+
+    expect(readNodeMeta('arch', [], tmpDir)?.children).toEqual(['child-a', 'child-b']);
+
+    expect(deleteClass('arch/child-a', tmpDir)).toBe(true);
+    expect(readNodeMeta('arch', [], tmpDir)?.children).toEqual(['child-b']);
+  });
+
+  it('returns null instead of throwing when meta.yaml is malformed', () => {
+    writeField('broken', 'description', 'ok', tmpDir);
+    fs.writeFileSync(path.join(tmpDir, '.omm', 'broken', 'meta.yaml'), ': invalid: [yaml', 'utf-8');
+    expect(readMeta('broken', tmpDir)).toBeNull();
   });
 });

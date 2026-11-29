@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -52,12 +52,46 @@ export function getAgentsSource(): string | null {
  * Uses `where` on Windows, `which` on Unix/macOS.
  */
 export function hasCommand(bin: string): boolean {
-  const cmd = process.platform === 'win32' ? `where ${bin}` : `which ${bin}`;
+  const cmd = process.platform === 'win32' ? 'where' : 'which';
   try {
-    execSync(cmd, { stdio: 'ignore' });
+    execFileSync(cmd, [bin], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Remove a file, directory, or dangling symlink if it exists.
+ * Unlike fs.existsSync, fs.lstatSync detects broken symlinks so re-linking won't throw EEXIST.
+ */
+export function removePathSync(target: string): void {
+  try {
+    fs.lstatSync(target);
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch {
+    // Path does not exist
+  }
+}
+
+/**
+ * Link a directory without requiring Windows developer mode or elevation.
+ * Directory junctions are the Windows equivalent used for local skill installs.
+ */
+export function linkDirSync(source: string, target: string): void {
+  fs.symlinkSync(source, target, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
+/**
+ * Open a URL in the user's default browser cross-platform (macOS, Windows, Linux).
+ */
+export function openBrowser(url: string): void {
+  if (process.platform === 'darwin') {
+    execFileSync('open', [url], { stdio: 'ignore' });
+  } else if (process.platform === 'win32') {
+    execFileSync('cmd', ['/c', 'start', '', url], { stdio: 'ignore' });
+  } else {
+    execFileSync('xdg-open', [url], { stdio: 'ignore' });
   }
 }
 

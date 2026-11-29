@@ -23,8 +23,19 @@ export function updateMeta(className: string, field: Field, cwd: string = proces
   const metaPath = path.join(ommDir, className, META_FILE);
 
   let meta: ClassMeta;
-  if (fs.existsSync(metaPath)) {
-    meta = YAML.parse(fs.readFileSync(metaPath, 'utf-8')) as ClassMeta;
+  const parsed = fs.existsSync(metaPath)
+    ? (() => {
+        try {
+          const val = YAML.parse(fs.readFileSync(metaPath, 'utf-8'));
+          return val && typeof val === 'object' ? (val as ClassMeta) : null;
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+
+  if (parsed) {
+    meta = parsed;
     meta.updated = new Date().toISOString();
     meta.update_count = (meta.update_count || 0) + 1;
     meta.last_field = field;

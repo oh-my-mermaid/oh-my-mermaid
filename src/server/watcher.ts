@@ -21,7 +21,11 @@ export function addSSEClient(res: ServerResponse): void {
 
 function broadcast(event: string, data: string): void {
   for (const client of clients) {
-    client.write(`event: ${event}\ndata: ${data}\n\n`);
+    try {
+      client.write(`event: ${event}\ndata: ${data}\n\n`);
+    } catch {
+      clients.delete(client);
+    }
   }
 }
 
@@ -34,20 +38,29 @@ export function startWatcher(): void {
   const dir = getOmmDir();
   if (!fs.existsSync(dir)) return;
 
-  watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
-    // Debounce rapid changes
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      broadcast('change', JSON.stringify({ file: filename, time: Date.now() }));
-    }, 300);
-  });
+  try {
+    watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
+      // Debounce rapid changes
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        broadcast('change', JSON.stringify({ file: filename, time: Date.now() }));
+      }, 300);
+    });
 
-  watcher.on('error', () => {
-    // Silently handle watcher errors
-  });
+    watcher.on('error', () => {
+      // Silently handle watcher errors
+    });
+  } catch {
+    // Recursive fs.watch may be unsupported on some platforms
+    watcher = null;
+  }
 }
 
 export function stopWatcher(): void {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
   if (watcher) {
     watcher.close();
     watcher = null;

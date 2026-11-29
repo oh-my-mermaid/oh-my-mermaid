@@ -22,8 +22,9 @@ import { commandValidate } from './commands/validate.js';
 import { commandTree } from './commands/tree.js';
 import { commandRead, commandWrite } from './commands/read-write.js';
 import { commandConfig } from './commands/config.js';
+import { commandExport } from './commands/export.js';
 
-const GLOBAL_COMMANDS = ['init', 'setup', 'update', 'list', 'show', 'delete', 'status', 'diff', 'refs', 'validate', 'view', 'login', 'logout', 'push', 'pull', 'link', 'share', 'org', 'read', 'write', 'tree', 'config', 'help'];
+const GLOBAL_COMMANDS = ['init', 'setup', 'update', 'list', 'show', 'delete', 'status', 'diff', 'refs', 'validate', 'export', 'view', 'login', 'logout', 'push', 'pull', 'link', 'share', 'org', 'read', 'write', 'tree', 'config', 'help'];
 
 function printHelp(): void {
   const help = `
@@ -45,6 +46,7 @@ Usage:
   omm diff <path>                   Compare current vs previous diagram
   omm refs <path>                   Show elements that reference this element
   omm validate [path]               Validate diagram(s) for syntax and conventions
+  omm export [path] [--format md|mmd] [-o <file>]  Export Mermaid diagram(s)
   omm view [--port <port>]         Start web viewer (default: 3000)
 
 Cloud:
@@ -137,7 +139,7 @@ async function main(): Promise<void> {
 
     case 'diff':
       if (!args[1]) {
-        process.stderr.write('error: omm diff <class>\n');
+        process.stderr.write('error: omm diff <path>\n');
         process.exit(1);
       }
       commandDiff(args[1]);
@@ -147,28 +149,42 @@ async function main(): Promise<void> {
       commandValidate(args[1]);
       return;
 
+    case 'export':
+      commandExport(args.slice(1));
+      return;
+
     case 'refs': {
       let reverse = false;
-      let className = args[1];
+      let elementPath = args[1];
       if (args[1] === '--reverse') {
         reverse = true;
-        className = args[2];
+        elementPath = args[2];
       }
-      if (!className) {
-        process.stderr.write('error: omm refs [--reverse] <class>\n');
+      if (!elementPath) {
+        process.stderr.write('error: omm refs [--reverse] <path>\n');
         process.exit(1);
       }
-      commandRefs(className, reverse);
+      commandRefs(elementPath, reverse);
       return;
     }
 
     case 'view': {
       let port = 3000;
-      if (args[1] === '--port' && args[2]) {
-        port = parseInt(args[2], 10);
-        if (isNaN(port)) {
-          process.stderr.write('error: invalid port number\n');
-          process.exit(1);
+      const viewArgs = args.slice(1);
+      for (let i = 0; i < viewArgs.length; i++) {
+        const arg = viewArgs[i];
+        let rawPort: string | undefined;
+        if ((arg === '--port' || arg === '-p') && viewArgs[i + 1]) {
+          rawPort = viewArgs[++i];
+        } else if (arg.startsWith('--port=')) {
+          rawPort = arg.slice('--port='.length);
+        }
+        if (rawPort !== undefined) {
+          port = Number(rawPort);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) {
+            process.stderr.write('error: invalid port number (expected 1-65535)\n');
+            process.exit(1);
+          }
         }
       }
       commandView(port);

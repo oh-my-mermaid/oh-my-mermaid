@@ -13,7 +13,7 @@ function walkDir(dir: string, base: string): Array<{ path: string; content: stri
     if (entry.isDirectory()) {
       files.push(...walkDir(fullPath, base));
     } else {
-      const relativePath = path.relative(base, fullPath);
+      const relativePath = path.relative(base, fullPath).split(path.sep).join('/');
       const content = fs.readFileSync(fullPath, 'utf-8');
       files.push({ path: relativePath, content });
     }
@@ -48,7 +48,7 @@ export async function commandPush(): Promise<void> {
   }
 
   const raw = fs.readFileSync(configPath, 'utf-8');
-  const config = YAML.parse(raw) as Record<string, unknown>;
+  const config = (YAML.parse(raw) as Record<string, unknown> | null) ?? {};
   const cloud = config.cloud as Record<string, unknown> | undefined;
   const slug = cloud?.project_slug as string | undefined;
   const orgSlug = (cloud?.org_slug as string | undefined) ?? getDefaultOrg() ?? undefined;

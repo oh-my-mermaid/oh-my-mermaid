@@ -3,7 +3,7 @@ export interface Platform {
   name: string;
   /** CLI-facing id (e.g. "claude") */
   id: string;
-  /** Is the tool binary installed on this machine? */
+  /** Is the tool CLI or desktop app installed on this machine? */
   detect(): boolean;
   /** Are omm skills already registered? */
   isSetup(): boolean;

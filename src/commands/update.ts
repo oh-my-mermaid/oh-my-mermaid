@@ -16,7 +16,10 @@ export async function commandUpdate(): Promise<void> {
   // Step 2: Re-run setup through the freshly installed CLI
   process.stderr.write('\nUpdating platform plugins...\n');
   try {
-    execFileSync('omm', ['setup'], { stdio: 'inherit' });
+    const options = process.platform === 'win32'
+      ? { stdio: 'inherit' as const, shell: true }
+      : { stdio: 'inherit' as const };
+    execFileSync('omm', ['setup'], options);
   } catch (err: any) {
     process.stderr.write('  Updated the npm package, but failed to re-run `omm setup`.\n');
     throw err;

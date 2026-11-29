@@ -96,6 +96,7 @@ Each element carries up to 7 fields: `description`, `diagram`, `context`, `const
 ```bash
 omm setup                          # Register skills with your AI tools
 omm view                           # Open interactive viewer
+omm export [path] -o architecture.md  # Export diagrams as Markdown or Mermaid
 omm config language ko             # Set content language
 omm update                         # Update to latest version
 ```
@@ -140,6 +141,7 @@ It's private by default. Share with your team, or make it public like [this exam
 | Cursor | `omm setup cursor` |
 | OpenClaw | `omm setup openclaw` |
 | Antigravity | `omm setup antigravity` |
+| Gemini CLI | `omm setup gemini` |
 
 Run `omm setup` to auto-detect and configure all installed tools.
 

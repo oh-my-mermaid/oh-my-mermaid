@@ -1,7 +1,22 @@
-import { listClasses, readField } from './store.js';
+import { listClasses, listNodes, readField } from './store.js';
 import type { RefEntry } from '../types.js';
 
-const REF_PATTERN = /@([\w-]+)/g;
+const REF_PATTERN = /@([\w-]+(?:\/[\w-]+)*)/g;
+
+function collectAllElements(cwd?: string): string[] {
+  const result: string[] = [];
+  const walk = (perspective: string, nodePath: string[]): void => {
+    const current = nodePath.length === 0 ? perspective : `${perspective}/${nodePath.join('/')}`;
+    result.push(current);
+    for (const child of listNodes(perspective, nodePath, cwd)) {
+      walk(perspective, [...nodePath, child]);
+    }
+  };
+  for (const perspective of listClasses(cwd)) {
+    walk(perspective, []);
+  }
+  return result;
+}
 
 /**
  * Extract @class-name references from a mermaid diagram text.
@@ -37,10 +52,10 @@ export function getOutgoingRefs(className: string, cwd?: string): RefEntry[] {
  * Get all classes that reference the given class (incoming refs).
  */
 export function getIncomingRefs(className: string, cwd?: string): RefEntry[] {
-  const classes = listClasses(cwd);
+  const elements = collectAllElements(cwd);
   const incoming: RefEntry[] = [];
 
-  for (const cls of classes) {
+  for (const cls of elements) {
     if (cls === className) continue;
     const diagram = readField(cls, 'diagram', cwd);
     if (!diagram) continue;
@@ -62,10 +77,10 @@ export function getIncomingRefs(className: string, cwd?: string): RefEntry[] {
  * Build a full reference graph for all classes.
  */
 export function buildRefGraph(cwd?: string): RefEntry[] {
-  const classes = listClasses(cwd);
+  const elements = collectAllElements(cwd);
   const allRefs: RefEntry[] = [];
 
-  for (const cls of classes) {
+  for (const cls of elements) {
     const refs = getOutgoingRefs(cls, cwd);
     allRefs.push(...refs);
   }

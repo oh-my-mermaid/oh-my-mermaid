@@ -1,11 +1,11 @@
 import http from 'node:http';
-import { execSync } from 'node:child_process';
 import { getApiUrl, saveToken, saveHandle } from '../lib/cloud.js';
+import { openBrowser } from '../lib/platforms/utils.js';
 
 function findOpenPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = http.createServer();
-    srv.listen(0, () => {
+    srv.listen(0, '127.0.0.1', () => {
       const addr = srv.address();
       if (addr && typeof addr === 'object') {
         const port = addr.port;
@@ -59,13 +59,13 @@ export async function commandLogin(): Promise<void> {
       }
     });
 
-    server.listen(port);
+    server.listen(port, '127.0.0.1');
   });
 
   const authUrl = `${apiUrl}/auth/cli?callback=${encodeURIComponent(callbackUrl)}`;
   process.stderr.write(`Opening browser for login...\n`);
   try {
-    execSync(`open "${authUrl}"`, { stdio: 'ignore' });
+    openBrowser(authUrl);
   } catch {
     process.stderr.write(`Could not open browser. Visit:\n${authUrl}\n`);
   }

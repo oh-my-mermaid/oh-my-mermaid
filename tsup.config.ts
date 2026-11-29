@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsup';
+import { copyFile } from 'node:fs/promises';
 
 export default defineConfig({
   entry: {
@@ -10,5 +11,7 @@ export default defineConfig({
   clean: true,
   splitting: false,
   sourcemap: true,
-  onSuccess: 'cp src/server/viewer.html dist/ 2>/dev/null || true',
+  onSuccess: async () => {
+    await copyFile('src/server/viewer.html', 'dist/viewer.html');
+  },
 });

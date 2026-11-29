@@ -19,9 +19,8 @@ const GRAPH_DECL = /^(graph|flowchart)\s+(LR|RL|TD|TB|BT)\s*$/i;
 const DIRECTIVE_LINE = /^(graph|flowchart|classDef|class |click |style |linkStyle|subgraph|end$|%%)/i;
 
 // Edges we check for labels in v1: -->, ==>, -.->
-const EDGE_WITH_LABEL = /(-->|==>|-\.->)\s*$/;
-const EDGE_LINE = /(-->|==>|-.->)/;
-const EDGE_HAS_LABEL = /\|.*?\|/;
+const EDGE_LINE = /(-->|==>|-\.->)/;
+const EDGE_HAS_LABEL = /\|.*?\||--\s+\S.*?\s+-->|-\.\s+\S.*?\s+\.->|==\s+\S.*?\s+==>/;
 
 const CLASSDEF_LINE = /^classDef\s+(\S+)\s+(.+)$/i;
 const CLASSDEF_ATTR = /(\w+)\s*:\s*(#[0-9a-fA-F]{3,8})/g;
@@ -138,7 +137,7 @@ export function validateDiagram(text: string, context?: ValidateContext): Valida
         issues.push({
           level: 'error',
           rule: 'ref-self',
-          message: `Diagram references its own class: @${ref}`,
+          message: `Diagram references its own element: @${ref}`,
         });
       } else if (!context.allClasses.includes(ref)) {
         issues.push({

@@ -34,11 +34,14 @@ function getViewerHtml(): string {
   return '<html><body><h1>viewer.html not found</h1></body></html>';
 }
 
-export function startServer(port: number): void {
+const MAX_PORT_RETRIES = 20;
+
+export function startServer(port: number, attempt: number = 0): void {
   startWatcher();
 
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host}`);
+    const host = req.headers.host || `127.0.0.1:${port}`;
+    const url = new URL(req.url || '/', `http://${host}`);
 
     // SSE endpoint
     if (url.pathname === '/events') {
@@ -70,7 +73,8 @@ export function startServer(port: number): void {
     if (url.pathname === '/' || url.pathname === '/index.html') {
       let html = getViewerHtml();
       const projectName = path.basename(process.cwd());
-      html = html.replace('</head>', `<script>window.__projectName=${JSON.stringify(projectName)};</script>\n</head>`);
+      const safeName = JSON.stringify(projectName).replace(/</g, '\\u003c');
+      html = html.replace('</head>', `<script>window.__projectName=${safeName};</script>\n</head>`);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(html);
       return;
@@ -81,16 +85,16 @@ export function startServer(port: number): void {
   });
 
   server.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EADDRINUSE') {
+    if (err.code === 'EADDRINUSE' && attempt < MAX_PORT_RETRIES && port < 65535) {
       process.stderr.write(`Port ${port} in use, trying ${port + 1}...\n`);
       server.close();
-      startServer(port + 1);
+      startServer(port + 1, attempt + 1);
     } else {
       throw err;
     }
   });
 
-  server.listen(port, () => {
+  server.listen(port, '127.0.0.1', () => {
     process.stderr.write(`oh-my-mermaid viewer running at http://localhost:${port}\n`);
   });
 }

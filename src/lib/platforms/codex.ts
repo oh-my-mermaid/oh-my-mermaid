@@ -2,20 +2,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { Platform } from './types.js';
-import { getSkillsSource, hasCommand } from './utils.js';
+import { getSkillsSource, hasCommand, linkDirSync, removePathSync } from './utils.js';
 
-const SKILLS_TARGET = path.join(os.homedir(), '.agents', 'skills', 'oh-my-mermaid');
+function getSkillsTarget(): string {
+  return path.join(os.homedir(), '.agents', 'skills', 'oh-my-mermaid');
+}
+
+function getCodexHome(): string {
+  return process.env.CODEX_HOME
+    ? path.resolve(process.env.CODEX_HOME)
+    : path.join(os.homedir(), '.codex');
+}
 
 export const codex: Platform = {
   name: 'Codex',
   id: 'codex',
 
   detect(): boolean {
-    return hasCommand('codex');
+    return hasCommand('codex') || fs.existsSync(getCodexHome());
   },
 
   isSetup(): boolean {
-    return fs.existsSync(SKILLS_TARGET);
+    return fs.existsSync(getSkillsTarget());
   },
 
   async setup(): Promise<void> {
@@ -25,18 +33,14 @@ export const codex: Platform = {
       return;
     }
 
-    fs.mkdirSync(path.dirname(SKILLS_TARGET), { recursive: true });
-
-    if (fs.existsSync(SKILLS_TARGET)) {
-      fs.rmSync(SKILLS_TARGET, { recursive: true });
-    }
-    fs.symlinkSync(source, SKILLS_TARGET, 'dir');
-    process.stderr.write(`  Symlinked skills → ${SKILLS_TARGET}\n`);
+    const target = getSkillsTarget();
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    removePathSync(target);
+    linkDirSync(source, target);
+    process.stderr.write(`  Linked skills → ${target}\n`);
   },
 
   teardown(): void {
-    if (fs.existsSync(SKILLS_TARGET)) {
-      fs.rmSync(SKILLS_TARGET, { recursive: true });
-    }
+    removePathSync(getSkillsTarget());
   },
 };
